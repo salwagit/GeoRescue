@@ -1,0 +1,34 @@
+name: GeoRescue CI
+on:
+  push:
+  pull_request:
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - name: API typecheck
+        working-directory: backend
+        run: |
+          npm install
+          npm run typecheck
+          npm run build
+      - name: Python syntax
+        run: python -m compileall -q processor simulateur connecteurs data
+      - name: Docker build and smoke
+        run: |
+          docker compose build
+          docker compose up -d
+          for i in $(seq 1 60); do
+            if curl -fsS http://localhost:3000/api/health >/dev/null; then break; fi
+            sleep 2
+          done
+          curl -fsS http://localhost:3000/api/health
+          docker compose run --rm tests
+          docker compose down -v
